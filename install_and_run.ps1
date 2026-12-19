@@ -136,13 +136,13 @@ if (-not $torchInstalled) {
 # ------------------------------------------------------------------
 # 4. Project requirements (skip if a marker package is present)
 # ------------------------------------------------------------------
-Write-Step "[4/6] Project requirements (PyQt6, faster-whisper, tts-with-rvc, etc.)"
+Write-Step "[4/6] Project requirements (PyQt6, tts-with-rvc, etc.)"
 # Check every package listed in requirements.txt by import-name. If ANY are
 # missing (e.g. someone is upgrading from an older install_and_run that didn't
 # include imageio-ffmpeg yet), rerun the full pip install.
 $markers = @(
     'PyQt6', 'sounddevice', 'soundfile', 'pynput', 'openai', 'dotenv',
-    'win32com', 'winshell', 'PIL', 'faster_whisper', 'ctranslate2',
+    'win32com', 'winshell', 'PIL',
     'yt_dlp', 'pycaw', 'fastapi', 'uvicorn', 'tts_with_rvc',
     'imageio_ffmpeg'
 )
@@ -226,7 +226,6 @@ if ($stdlibBroken.Count -gt 0) {
 Write-Step "[4b/6] Verifying critical imports"
 $critical = @{
     'PyQt6.QtCore'    = 'PyQt6'
-    'faster_whisper'  = 'faster-whisper'
     'tts_with_rvc'    = 'tts-with-rvc'
     'fastapi'         = 'fastapi'
     'pynput'          = 'pynput'
@@ -414,7 +413,7 @@ if ($cudaOk) {
     } catch { }
 
     if (-not $hasNvidia) {
-        Write-Warn "No NVIDIA GPU detected. Offline Whisper + voice cloning will run on CPU (slower)."
+        Write-Warn "No NVIDIA GPU detected. Offline Qwen3-ASR + voice cloning will run on CPU (slower)."
     } else {
         Write-Warn "NVIDIA GPU present but CUDA unavailable from PyTorch — likely missing/outdated driver."
         Write-Warn "Download the latest driver: https://www.nvidia.com/Download/index.aspx"
@@ -439,12 +438,26 @@ if ($cudaOk) {
 # ------------------------------------------------------------------
 # 5d. Pre-warm offline-feature model caches (idempotent — fast on re-runs)
 # ------------------------------------------------------------------
-Write-Step "[5d/6] Pre-warming offline models (faster-whisper, HuBERT, RMVPE)"
+Write-Step "[5d/6] Installing isolated Qwen3-ASR runtime and caching offline models"
+$AsrDir = Join-Path $EnvDir 'qwen-runtime'
+$AsrPy = Join-Path $AsrDir 'Scripts\python.exe'
+if (-not (Test-Path $AsrPy)) {
+    & $EnvPy -s -m venv $AsrDir
+    if ($LASTEXITCODE -ne 0) { Die "Failed to create Qwen runtime" }
+}
+& $AsrPy -s -c "from importlib.metadata import version; import torch, qwen_asr, silero_vad; assert torch.version.cuda == '12.8' and version('qwen-asr') == '0.0.6' and version('silero-vad') == '6.3'" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    & $AsrPy -s -m ensurepip
+    & $AsrPy -s -m pip install torch==2.8.0+cu128 torchaudio==2.8.0+cu128 --index-url $TorchIndex
+    if ($LASTEXITCODE -ne 0) { Die "Qwen CUDA runtime installation failed" }
+    & $AsrPy -s -m pip install qwen-asr==0.0.6 silero-vad==6.3
+    if ($LASTEXITCODE -ne 0) { Die "Qwen3-ASR installation failed" }
+}
 $warmScript = Join-Path $ProjectRoot 'scripts\warm_up.py'
 if (Test-Path $warmScript) {
     & $EnvPy -s $warmScript
     if ($LASTEXITCODE -ne 0) {
-        Write-Warn "Pre-warm exited non-zero ($LASTEXITCODE). First hotkey fire may need to lazy-download."
+        Die "Qwen model unavailable. Check the download and rerun the installer."
     } else {
         Write-Ok "Pre-warm done."
     }
@@ -467,7 +480,7 @@ if ($ours) {
     Write-Host "Hotkeys:" -ForegroundColor White
     Write-Host "  Ctrl+Alt+0   Launcher popup"
     Write-Host "  Ctrl+Alt+1   Voice -> Clipboard (online OpenAI Whisper)"
-    Write-Host "  Ctrl+Alt+2   Voice -> Clipboard (offline faster-whisper)"
+    Write-Host "  Ctrl+Alt+2   Voice -> Clipboard (offline Qwen3-ASR-1.7B)"
     Write-Host "  Ctrl+Alt+3   Fix grammar (clipboard text)"
     Write-Host "  Ctrl+Alt+4   YouTube transcribe (paste URL)"
     Write-Host "  Ctrl+Alt+5   Voice -> cloned voice playback"

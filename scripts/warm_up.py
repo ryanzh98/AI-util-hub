@@ -1,19 +1,8 @@
-"""Pre-warm offline-feature model caches so the first hotkey fire is instant.
-
-Run from `install_and_run.ps1` after the conda env + deps + voice.pth are in
-place. The two caches we materialize here:
-
-1. faster-whisper snapshot (default `large-v3-turbo`, ~1.5 GB) -> HF hub cache.
-2. RVC pretrains `hubert_base.pt` + `rmvpe.pt` (~370 MB) -> project root.
-   tts-with-rvc writes these to CWD on first inference, not to HF cache.
-
-Best-effort: any failure prints to stdout and exits 0 so the installer keeps
-going. Worst case, the user pays the one-time download on first hotkey fire
-(the pre-existing behaviour).
-"""
+"""Cache Qwen for network-free transcription and pre-warm optional RVC models."""
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 import traceback
 from pathlib import Path
@@ -35,33 +24,10 @@ def _torch_cuda_ok() -> bool:
         return False
 
 
-def warm_faster_whisper() -> bool:
-    """Construct WhisperModel once. Internal HF cache check makes this a no-op
-    on re-runs (~1s) and a 1.5 GB download on first install."""
-    try:
-        from faster_whisper import WhisperModel
-    except ImportError as exc:
-        _log(f"  [whisper] import failed: {exc}")
-        return False
-
-    model_name = os.environ.get("WHISPER_LOCAL_MODEL", "").strip() or "large-v3-turbo"
-    device, compute = ("cuda", "float16") if _torch_cuda_ok() else ("cpu", "int8")
-    _log(f"  [whisper] caching {model_name} ({device}/{compute})...")
-    try:
-        WhisperModel(model_name, device=device, compute_type=compute)
-    except Exception as exc:
-        if device == "cuda":
-            _log(f"  [whisper] CUDA load failed ({exc!r}); retrying on CPU...")
-            try:
-                WhisperModel(model_name, device="cpu", compute_type="int8")
-            except Exception as exc2:
-                _log(f"  [whisper] CPU fallback also failed: {exc2!r}")
-                return False
-        else:
-            _log(f"  [whisper] warm-up failed: {exc!r}")
-            return False
-    _log(f"  [whisper] OK ({model_name} cached).")
-    return True
+def warm_qwen() -> bool:
+    python = Path(sys.prefix) / "qwen-runtime" / "Scripts" / "python.exe"
+    _log("  [Qwen3-ASR] Caching 1.7B weights...")
+    return subprocess.run([str(python), "-s", str(ROOT / "app" / "qwen_worker.py"), "--download"]).returncode == 0
 
 
 def warm_rvc() -> bool:
@@ -132,12 +98,10 @@ def warm_rvc() -> bool:
 
 def main() -> int:
     _log("Pre-warming offline-feature caches (one-time on first install)...")
-    whisper_ok = warm_faster_whisper()
-    rvc_ok = warm_rvc()
-    if whisper_ok and rvc_ok:
-        _log("All offline models cached. First hotkey fire will be instant.")
-    else:
-        _log("Pre-warm partial. Failed models will lazy-download on first hotkey fire.")
+    if not warm_qwen():
+        return 1
+    if not warm_rvc():
+        _log("Optional voice cloning cache incomplete.")
     return 0
 
 

@@ -26,6 +26,10 @@ class Item:
     prompt: Optional[str] = None
     model: Optional[str] = None
     temperature: Optional[float] = None
+    # Optional per-item base URL for OpenAI-compatible endpoints. When set,
+    # the AI action bypasses OPENROUTER_BASE_URL/OPENROUTER_API_KEY and talks
+    # directly to this URL (e.g. "http://localhost:11434/v1" for Ollama).
+    base_url: Optional[str] = None
     kind: Optional[str] = None
     body: Optional[str] = None
     behavior: Optional[str] = None

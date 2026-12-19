@@ -1,6 +1,6 @@
 # Voice Detection — Hotkey Productivity Tray App
 
-A Windows system-tray utility that turns global hotkeys into voice transcription, AI text actions, snippet pasting, YouTube transcription, and voice cloning. Built with PyQt6 + faster-whisper + edge-tts + RVC.
+A Windows system-tray utility that turns global hotkeys into voice transcription, AI text actions, snippet pasting, YouTube transcription, and voice cloning. Built with PyQt6 + Qwen3-ASR + edge-tts + RVC.
 
 ## Features
 
@@ -8,7 +8,7 @@ A Windows system-tray utility that turns global hotkeys into voice transcription
 | ------------ | ----------------------------------------------------------------------- |
 | `Ctrl+Alt+0` | Launcher popup — grid of all configured shortcuts                       |
 | `Ctrl+Alt+1` | Voice → Clipboard (online Whisper API)                                  |
-| `Ctrl+Alt+2` | Voice → Clipboard (offline faster-whisper, CUDA-accelerated)            |
+| `Ctrl+Alt+2` | Voice → Clipboard (offline Qwen3-ASR-1.7B, CUDA-accelerated)            |
 | `Ctrl+Alt+3` | Fix grammar — re-write clipboard text via an LLM                        |
 | `Ctrl+Alt+4` | YouTube transcribe — paste a URL, get the full transcript               |
 | `Ctrl+Alt+5` | Voice → Cloned voice playback — record, transcribe, speak in target voice |
@@ -31,11 +31,11 @@ Every shortcut is also exposed over HTTP on port 8009 so other machines (a VM wi
 1. Auto-installs **Miniconda** silently into `%USERPROFILE%\miniconda3` if neither Anaconda nor Miniconda is found.
 2. Creates a Conda env named `voice-detection` (Python 3.12).
 3. Installs PyTorch with CUDA 12.8 (`cu128` — works on RTX 20/30/40/50-series).
-4. Installs `requirements.txt` (PyQt6, faster-whisper, tts-with-rvc, fastapi, etc.).
+4. Installs `requirements.txt` (PyQt6, tts-with-rvc, fastapi, etc.).
 5. Downloads the default RVC voice model (~250 MB) to `models/respeaker/`.
 6. Copies `.env.example` → `.env` if missing.
 7. **Detects CUDA state.** If an NVIDIA GPU is present but the driver is missing, offers to install it via `winget`. Falls back to CPU otherwise.
-8. **Pre-warms offline models** — caches `faster-whisper large-v3-turbo` (~1.5 GB), `hubert_base.pt` (~180 MB), and `rmvpe.pt` (~170 MB) so the first Ctrl+Alt+2 / Ctrl+Alt+5 / Ctrl+Alt+6 hotkey fire is instant. Skipped automatically on re-runs when already cached.
+8. Installs a separate `qwen-runtime` under the Conda environment and caches [Qwen3-ASR-1.7B](https://huggingface.co/Qwen/Qwen3-ASR-1.7B), HuBERT and RMVPE. Run the installer once while online before using offline transcription. The first recording loads Qwen into memory; later recordings reuse it. When upgrading, quit the tray app and relaunch it after installation.
 9. Launches the app in the system tray.
 
 On subsequent runs, every check above is a fast no-op (~20 s end-to-end) — only step 9 does real work.
@@ -43,7 +43,7 @@ On subsequent runs, every check above is a fast no-op (~20 s end-to-end) — onl
 ## Prerequisites
 
 - **Windows 10/11 (64-bit)**
-- **NVIDIA GPU** recommended — RTX 20-series or newer for `Ctrl+Alt+2` (offline Whisper) and `Ctrl+Alt+5` (voice cloning). Older Pascal+ GPUs work too; CPU-only also works but slowly.
+- **NVIDIA GPU** recommended for offline Qwen3-ASR and voice cloning. CPU-only transcription is slower.
 - **NVIDIA driver 525+** (newer is better). Update via GeForce Experience or <https://nvidia.com/drivers> if you hit CUDA errors.
 - **FFmpeg** on `PATH` if you'll use YouTube transcribe (Ctrl+Alt+4). Download <https://ffmpeg.org/download.html>.
 - An OpenAI API key (online Whisper) and OpenRouter API key (grammar/AI actions).
@@ -58,8 +58,7 @@ All runtime config lives in `.env`. See `.env.example` for the full annotated li
 | `OPENAI_API_KEY`          | Online Whisper (`Ctrl+Alt+1`)                                        |
 | `OPENROUTER_API_KEY`      | Grammar fix + AI Actions                                             |
 | `WHISPER_INITIAL_PROMPT`  | Biasing prompt for accented English / multilingual audio             |
-| `WHISPER_LOCAL_MODEL`     | Local Whisper model name (default `large-v3-turbo`)                  |
-| `WHISPER_LANGUAGES`       | Comma-separated allow-list, e.g. `en,zh`                             |
+| `WHISPER_LANGUAGES`       | Offline language codes (default `en,zh`); first is the fallback if detection is outside the list. Leave blank for unrestricted detection. |
 | `LAUNCHER_API_*`          | HTTP API server settings (host, port, bearer token)                  |
 | `RESPEAKER_MODEL_PATH`    | `.pth` file of the RVC voice model                                   |
 | `RESPEAKER_INDEX_PATH`    | `.index` file (optional but strongly improves quality)               |
@@ -175,7 +174,8 @@ voice_detection/
 │   ├── youtube_window.py         # YouTube URL input UI
 │   ├── audio_recorder.py         # sounddevice wrapper
 │   ├── whisper_client.py         # Online OpenAI Whisper
-│   ├── local_whisper_client.py   # Offline faster-whisper
+│   ├── local_asr_client.py       # Offline transcription
+│   ├── qwen_worker.py            # Qwen3-ASR inference
 │   ├── grammar_online_client.py  # OpenRouter grammar fix
 │   ├── clipboard_action_worker.py # OpenRouter generic AI Action
 │   ├── youtube_audio_worker.py   # yt-dlp download
@@ -208,4 +208,4 @@ Third-party assets keep their own licenses:
 
 - In-window UI glyphs (mic, play, pause, stop, close) adapted from Lucide (ISC) — see `assets/LICENSE-icons.txt`.
 - RVC voice models are user-supplied and carry their own licenses — check each model card.
-- `tts-with-rvc`, `faster-whisper`, `PyQt6`, etc. are upstream packages — see `requirements.txt`.
+- `tts-with-rvc`, `qwen-asr`, `PyQt6`, etc. are upstream packages — see `requirements.txt` and `install_and_run.ps1`.

@@ -8,10 +8,6 @@ python-dotenv>=1.0
 pywin32>=306
 winshell>=0.6
 Pillow>=10.4
-faster-whisper>=1.1
-ctranslate2>=4.4
-nvidia-cudnn-cu12>=9.0; sys_platform == "win32"
-nvidia-cublas-cu12>=12.4; sys_platform == "win32"
 yt-dlp>=2024.12.13
 pycaw>=20240210
 fastapi>=0.115

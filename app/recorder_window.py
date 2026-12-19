@@ -583,7 +583,7 @@ class RecorderWindow(QWidget):
         """Centre on screen, start recording, configure for `mode`.
 
         `mode` ∈ {"online", "offline", "respeaker"}. Online needs `OPENAI_API_KEY`;
-        offline + respeaker both use the local faster-whisper model.
+        offline + respeaker both use the local Qwen3-ASR model.
         """
         self._mode = mode
         screen = QGuiApplication.screenAt(QCursor.pos()) or QGuiApplication.primaryScreen()
@@ -607,7 +607,7 @@ class RecorderWindow(QWidget):
         self._stop_btn.setEnabled(True)
 
         # Mode chip text + online/offline gating. Respeaker uses the same local
-        # Whisper as offline, then pipes the transcript through TTS+RVC.
+        # Qwen3-ASR as offline, then pipes the transcript through TTS+RVC.
         is_respeaker = mode == "respeaker"
         self._voice_row.setVisible(is_respeaker)
         self._settings_panel.setVisible(is_respeaker)
@@ -632,7 +632,7 @@ class RecorderWindow(QWidget):
             self._brand_mark.setPixmap(
                 icon("rec_launcher", "#FFFFFF", 12).pixmap(12, 12)
             )
-            self._mode_label.setText("Offline STT · faster-whisper")
+            self._mode_label.setText("Offline STT · Qwen3-ASR-1.7B")
             self._mode_icon.setPixmap(
                 icon("mic_outline", COLOR.violet, 14).pixmap(14, 14)
             )

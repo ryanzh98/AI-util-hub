@@ -13,6 +13,7 @@ a manager save.
 from __future__ import annotations
 
 import logging
+import mimetypes
 import os
 import shutil
 import threading
@@ -22,15 +23,16 @@ from pathlib import Path
 from typing import Callable, Dict, Optional
 
 import uvicorn
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.datastructures import UploadFile
 
 from .actions_config import Config, Item, effective_slot
-from .clipboard_action_worker import run_action
+from .clipboard_action_worker import run_action, run_action_images
 from .grammar_online_client import fix_grammar
-from .local_whisper_client import transcribe_offline, transcribe_offline_path
+from .local_asr_client import transcribe_offline, transcribe_offline_path
 from .respeaker_client import respeak
 from .whisper_client import transcribe_online
 from .youtube_audio_worker import download_youtube
@@ -423,6 +425,31 @@ class APIServer:
         # ---- handler: AI action -----------------------------------------
 
         async def _handle_ai(request: Request, item: Item):
+            prompt = item.prompt or ""
+
+            if (item.kind or "").lower() == "image":
+                images = await _read_images(request)
+                if not images:
+                    return JSONResponse(
+                        status_code=400,
+                        content={
+                            "error": "no images uploaded; POST multipart/form-data with one or more 'image' fields"
+                        },
+                    )
+                model = item.model or ""
+                temperature = (
+                    float(item.temperature) if item.temperature is not None else 0.2
+                )
+                try:
+                    result = await run_in_threadpool(
+                        run_action_images, prompt, model, temperature, images, item.base_url
+                    )
+                except RuntimeError as e:
+                    return JSONResponse(status_code=500, content={"error": str(e)})
+                except Exception as e:
+                    return _server_error(e)
+                return {"text": result}
+
             req = await _parse_json_model(request, AIRequestIn)
 
             override_model = (req.model or "").strip() if req.model else ""
@@ -435,11 +462,9 @@ class APIServer:
             else:
                 temperature = 0.2
 
-            prompt = item.prompt or ""
-
             try:
                 result = await run_in_threadpool(
-                    run_action, prompt, model, temperature, req.text
+                    run_action, prompt, model, temperature, req.text, item.base_url
                 )
             except RuntimeError as e:
                 return JSONResponse(status_code=500, content={"error": str(e)})
@@ -473,6 +498,30 @@ async def _read_audio(request: Request) -> bytes:
             return upload.encode("utf-8", errors="ignore")
         return b""
     return await request.body()
+
+
+async def _read_images(request: Request) -> list[tuple[str, bytes]]:
+    """Read one or more image uploads from multipart `image` fields.
+
+    Returns a list of (mime_type, raw_bytes). Empty list when none provided.
+    """
+    content_type = (request.headers.get("content-type") or "").lower()
+    if not content_type.startswith("multipart/form-data"):
+        return []
+    form = await request.form()
+    uploads = form.getlist("image")
+    out: list[tuple[str, bytes]] = []
+    for up in uploads:
+        if isinstance(up, UploadFile):
+            blob = await up.read()
+            if not blob:
+                continue
+            mime = (up.content_type or "").lower()
+            if not mime or mime == "application/octet-stream":
+                guessed, _ = mimetypes.guess_type(up.filename or "")
+                mime = guessed or "image/jpeg"
+            out.append((mime, blob))
+    return out
 
 
 async def _parse_json_model(request: Request, model_cls):

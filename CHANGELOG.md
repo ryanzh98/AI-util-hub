@@ -6,6 +6,9 @@ The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/
 
 ## [Unreleased]
 
+### Changed
+- Offline dictation, YouTube transcription, voice cloning input and the offline API now use Qwen3-ASR-1.7B. Run the installer once online, then restart the tray app. Online Whisper is unchanged.
+
 ### Added
 - AGPL-3.0 LICENSE.
 - `.github/ISSUE_TEMPLATE/bug_report.md`.

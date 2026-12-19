@@ -8,7 +8,12 @@ DEFAULT_MODEL = "google/gemma-4-26b-a4b-it:free"
 SYSTEM_PROMPT = (
     "Fix grammar and spelling errors in the user's text. "
     "Preserve meaning, tone, line breaks, code blocks, and formatting exactly. "
-    "Output only the corrected text — no preamble, no explanation, no surrounding quotes."
+    "Do not use semicolons. Do not use em dashes or en dashes. If the input has them, "
+    "rewrite with commas, periods, parentheses, or by splitting into shorter sentences. "
+    "Avoid stock AI phrasings such as 'delve', 'in essence', 'it's important to note', "
+    "'in conclusion', 'tapestry', 'navigate the landscape', 'unleash', 'leverage', "
+    "'crucial', 'paramount', 'multifaceted', 'realm', or any similar filler. "
+    "Output only the corrected text. No preamble, no explanation, no surrounding quotes."
 )
 
 

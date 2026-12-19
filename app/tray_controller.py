@@ -22,7 +22,7 @@ from .clipboard_action_worker import ClipboardActionWorker
 from .grammar_online_client import OnlineGrammarFixWorker
 from .hotkey_manager import HotkeyManager
 from .launcher_window import LauncherWindow
-from .local_whisper_client import LocalTranscriptionWorker
+from .local_asr_client import LocalTranscriptionWorker
 from .manager_window import ManagerWindow
 from .recorder_window import RecorderWindow
 from .respeaker_client import RespeakerWorker
@@ -84,7 +84,7 @@ class TrayController(QObject):
     transcribeOfflineRequested = pyqtSignal(bytes)
     fixGrammarRequested = pyqtSignal(str)
     youtubeRequested = pyqtSignal(str)
-    clipboardActionRequested = pyqtSignal(str, str, float, str)
+    clipboardActionRequested = pyqtSignal(str, str, float, str, str)
     respeakRequested = pyqtSignal(str, str, str, dict)  # text, model_path, index_path, settings
     replayRequested = pyqtSignal(str)  # absolute WAV path to re-play
 
@@ -693,6 +693,7 @@ class TrayController(QObject):
             (item.model or ""),
             float(item.temperature if item.temperature is not None else 0.2),
             text,
+            (item.base_url or ""),
         )
 
     def _on_action_done(self, text: str) -> None:
